@@ -1,0 +1,30 @@
+# Local VCS / tooling state
+.git
+.gitignore
+.venv
+venv
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Secrets and runtime data must never enter the image
+.env
+.env.*
+data/
+models/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.heartbeat
+
+# Tests and local-only helpers are not needed at runtime
+tests/
+docker-compose.yml
+Dockerfile
+.dockerignore

@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voicebridge"
+version = "0.1.0"
+description = "VoiceBridge - relays Discord messages of the target user to a voice channel via local TTS"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic-settings==2.16.4",
+    "PyYAML==6.0.5",
+    "SQLAlchemy[asyncio]==2.1.10",
+    "aiosqlite==0.22.1",
+    "structlog==26.1.0",
+    "fastapi==0.169.1",
+    "uvicorn==0.58.0",
+]
+
+[project.optional-dependencies]
+piper = ["piper-tts==1.9.2"]
+# discord.py-self 2.1.0 from PyPI has unsatisfiable metadata (discord_protos<1.0.0
+# and davey==0.1.0 without Python 3.14 wheels); this pinned commit (2.2.0a) fixes
+# the dependencies and voice resume handling.
+selfbot = [
+    "discord.py-self[voice] @ https://github.com/dolfies/discord.py-self/archive/f3301d9a0a8561885c926a98524db37734b4cf67.tar.gz",
+]
+bot = ["discord.py[voice]==2.7.1"]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "httpx==0.29.0",
+]
+
+[project.scripts]
+voicebridge = "voicebridge.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "live: opt-in real Discord + Piper live scenario (set VB_LIVE_TEST=1; skipped by default)",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning",
+]

@@ -1,0 +1,62 @@
+# VoiceBridge configuration (non-secret values only).
+# Secrets (Discord tokens) are read exclusively from environment variables.
+# Container paths are tuned for Docker/Bothost; for local runs override
+# storage/tts/health paths or provide your own config file via --config.
+
+discord:
+  enabled: true
+  adapter: "selfbot"          # selfbot | mock
+  target_user_id: ""          # numeric Discord ID of the target user (required; Docker/Bothost: VOICEBRIDGE_DISCORD__TARGET_USER_ID)
+  command_prefix: "!!!"
+  connect_timeout_s: 15       # voice join timeout (seconds)
+  leave_timeout_s: 10         # voice leave timeout (seconds)
+  ready_timeout_s: 60         # wait for Discord gateway READY after login
+  ffmpeg_executable: "ffmpeg" # ffmpeg binary used to decode audio for voice
+  self_deaf: false            # join voice channel self-deafened
+  self_mute: false            # join voice channel self-muted
+
+tts:
+  engine: "piper"             # piper | mock (engine is a deployment setting)
+  language: "ru"
+  # Curated voices (see README for licenses):
+  #   ru_RU-denis-medium  - CC0, default
+  #   ru_RU-dmitri-medium - CC0; based on Hi-Fi TTS (CC BY 4.0, attribution required)
+  # Other ru voices are intentionally not curated (natasha CC BY 4.0,
+  # ruslan CC BY-NC-SA 4.0, irina unknown license).
+  # voice and speed are seeded into SQLite on first start; after that the
+  # persisted values take priority over this file.
+  voice: "ru_RU-denis-medium"
+  speed: 1.0                  # 0.5 .. 2.0 (length_scale = 1 / speed)
+  models_dir: "/opt/voicebridge/models"   # bundled, checksum-verified voices
+  user_models_dir: "/app/data/models"     # custom .onnx + .onnx.json pairs
+  synthesis_timeout_s: 60
+
+queue:
+  max_size: 30
+  max_message_length: 500
+
+session:
+  initial_delay_ms: 500
+  connect_max_retries: 3
+  reconnect_backoff_ms: 1000
+  error_cooldown_ms: 10000
+
+storage:
+  history_retention_hours: 24
+  database_path: "/app/data/voicebridge.db"
+  temp_dir: "/app/data/tmp"
+  cleanup_interval_s: 3600
+
+api:
+  enabled: false
+  host: "0.0.0.0"
+  port: 8080
+
+logging:
+  level: "INFO"
+  format: "json"              # json | console
+
+health:
+  heartbeat_file: "/app/data/.heartbeat"
+  heartbeat_interval_s: 10
+  heartbeat_max_age_s: 30
