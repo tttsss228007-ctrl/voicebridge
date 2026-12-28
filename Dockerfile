@@ -69,6 +69,9 @@ RUN apt-get update \
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/voicebridge/models/ /opt/voicebridge/models/
 COPY config/config.example.yaml /app/config/config.yaml
+# Fallback copy outside /app: a bind mount of the repository over /app hides
+# the baked config and may be unreadable for the unprivileged runtime user.
+COPY config/config.example.yaml /opt/voicebridge/config.example.yaml
 COPY docker-entrypoint.sh /usr/local/bin/voicebridge-entrypoint
 RUN chmod 0755 /usr/local/bin/voicebridge-entrypoint
 

@@ -122,6 +122,10 @@ def test_dockerfile_installs_runtime_dependencies_and_bundles_verified_models() 
         line == "COPY config/config.example.yaml /app/config/config.yaml" for line in runtime
     )
     assert any(
+        line == "COPY config/config.example.yaml /opt/voicebridge/config.example.yaml"
+        for line in runtime
+    )
+    assert any(
         line == "COPY docker-entrypoint.sh /usr/local/bin/voicebridge-entrypoint"
         for line in runtime
     )
@@ -175,6 +179,7 @@ def test_dockerfile_does_not_copy_secrets_or_local_state() -> None:
         "README.md",
         "src",
         "config/config.example.yaml",
+        "config/config.example.yaml",
         "docker-entrypoint.sh",
     ]
     assert not any(line.startswith("COPY . ") or line == "COPY . ." for line in instructions)
@@ -208,7 +213,7 @@ def test_dockerignore_excludes_secrets_state_and_tests_but_keeps_build_inputs() 
         assert not _is_ignored(kept, patterns), kept
 
 
-def test_entrypoint_drops_privileges_and_uses_unix_line_endings() -> None:
+def test_entrypoint_selects_readable_config_and_drops_privileges_when_possible() -> None:
     raw = ENTRYPOINT.read_bytes()
     assert b"\r\n" not in raw, "entrypoint must use LF line endings for /bin/sh"
     text = raw.decode("utf-8")
@@ -217,15 +222,24 @@ def test_entrypoint_drops_privileges_and_uses_unix_line_endings() -> None:
         "set -eu",
         'DATA_DIR="/app/data"',
         'RUNTIME_USER="voicebridge"',
-        'if [ -n "${VOICEBRIDGE_CONFIG:-}" ] && [ ! -f "$VOICEBRIDGE_CONFIG" ]',
-        'export VOICEBRIDGE_CONFIG=/app/config/config.example.yaml',
+        'BUNDLED_CONFIG="/opt/voicebridge/config.example.yaml"',
+        'DEFAULT_CONFIG_PATH="/app/config/config.yaml"',
         'if [ "$(id -u)" = "0" ]; then',
         'mkdir -p "$DATA_DIR/tmp" "$DATA_DIR/models"',
         'chown -R "$RUNTIME_USER:$RUNTIME_USER" "$DATA_DIR"',
+        'gosu "$RUNTIME_USER" test -r "$CONFIG_PATH"',
+        'gosu "$RUNTIME_USER" test -w "$DATA_DIR/tmp"',
+        'export VOICEBRIDGE_CONFIG="$CONFIG_PATH"',
         'exec gosu "$RUNTIME_USER" "$@"',
+        # Bothost bind mount of /app may be unreadable for uid 10001:
+        # the entrypoint must fall back to root instead of crash-looping.
+        "cannot access config/data; staying root",
         'exec "$@"',
     ):
         assert fragment in text, fragment
+    assert "cp /app/config/config.example.yaml /app/config/config.yaml" not in text
+    # The bundled fallback must live outside /app (hidden by the bind mount).
+    assert 'BUNDLED_CONFIG="/opt/voicebridge/' in text
 
 
 def test_compose_is_local_helper_with_persistent_data_volume() -> None:

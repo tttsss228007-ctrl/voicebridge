@@ -114,14 +114,17 @@
   `tini` и `gosu`. Оба каталожных голоса Piper скачиваются при сборке через
   `python -m voicebridge.tts.fetch_model --all --output /opt/voicebridge/models` с проверкой SHA-256
   (повторный `--check`); во время работы модели не загружаются.
-- Конфиг по умолчанию — копия `config/config.example.yaml` в `/app/config/config.yaml`
-  (`VOICEBRIDGE_CONFIG`), данные — `/app/data` (`voicebridge.db`, `tmp/`, `.heartbeat`, пользовательские
-  голоса `/app/data/models`). `HEALTHCHECK` вызывает `python -m voicebridge.healthcheck` с `start-period=90s`.
+- Конфиг по умолчанию — копия `config/config.example.yaml` в `/app/config/config.yaml`, резервная копия вне
+  `/app` — `/opt/voicebridge/config.example.yaml` (`VOICEBRIDGE_CONFIG`), данные — `/app/data` (`voicebridge.db`,
+  `tmp/`, `.heartbeat`, пользовательские голоса `/app/data/models`). `HEALTHCHECK` вызывает
+  `python -m voicebridge.healthcheck` с `start-period=90s`.
 - `docker-entrypoint.sh` — `tini` как PID 1, entrypoint от root создаёт `/app/data/tmp` и `/app/data/models`,
-  выставляет владельца пользователю `voicebridge` (uid 10001) и через `gosu` запускает `python -m voicebridge`
-  от непривилегированного пользователя. Если репозиторий смонтирован поверх `/app` и скрывает встроенный
-  `/app/config/config.yaml`, entrypoint использует `config/config.yaml` из репозитория или откатывается на
-  `config/config.example.yaml`.
+  выставляет владельца пользователю `voicebridge` (uid 10001). Если репозиторий смонтирован поверх `/app` и
+  скрывает встроенный `/app/config/config.yaml`, entrypoint выбирает читаемый для `voicebridge` конфиг
+  (`/app/config/config.yaml`, `/app/config/config.example.yaml` из репозитория или `/opt/voicebridge/config.example.yaml`).
+  Если uid 10001 не может читать конфиг или писать в `/app/data` (bind mount `/app` на Bothost), entrypoint
+  пишет диагностику (`ls -ld`) и остаётся root вместо циклического падения; иначе через `gosu` запускает
+  `python -m voicebridge` от непривилегированного пользователя.
 - `.dockerignore` исключает `.env*`, `data/`, `models/`, `.venv/`, тесты, базы и служебные файлы.
 - `docker-compose.yml` — только локальный helper (volume `voicebridge_data:/app/data`, `.env`); на Bothost
   не используется.
@@ -291,7 +294,7 @@ Discord READY — до 60 с — и прогрева Piper). Если меняе
 
 ### Bothost
 
-Репозиторий для деплоя: приватный `https://github.com/tttsss228007-ctrl/voicebridge` (ветка `main`).
+Репозиторий для деплоя: публичный `https://github.com/tttsss228007-ctrl/voicebridge` (ветка `main`).
 Bothost умеет собирать кастомный `Dockerfile` из Git и автоматически передеплоивать бота при пуше в ветку
 (по документации bothost.ru/docs: `custom-dockerfile`, `git-repository-access`, `database-storage`).
 
@@ -327,10 +330,13 @@ Bothost не проводились.
 - На части нод Bothost монтирует исходники репозитория в `/app` при запуске контейнера, поэтому `WORKDIR`
   вынесен в `/usr/src/app`, а пакет и venv установлены в `/opt/venv` — mount их не скрывает.
 - `/app/data` — постоянное хранилище: `voicebridge.db` (включая сохранённые голос/скорость), `tmp/`,
-  `.heartbeat`, пользовательские голоса `models/`. Entrypoint от root создаёт каталоги, выставляет владельца
-  `voicebridge` (uid 10001) и через `gosu` запускает сервис от непривилегированного пользователя.
-- Встроенный `/app/config/config.yaml` при mount скрывается; entrypoint находит `config/config.example.yaml`
-  из репозитория и использует его (или копирует в `config.yaml`), переменные окружения всё равно имеют приоритет.
+  `.heartbeat`, пользовательские голоса `models/`. Entrypoint от root создаёт каталоги и выставляет владельца
+  `voicebridge` (uid 10001); если uid 10001 не может читать конфиг или писать в `/app/data` (на практике:
+  bind mount `/app` на Bothost закрыт для uid 10001), сервис остаётся работать от root — иначе контейнер
+  падал бы с `PermissionError: '/app/config/config.yaml'`; в остальных случаях используется `gosu`.
+- Встроенный `/app/config/config.yaml` при mount скрывается; entrypoint берёт читаемый конфиг из
+  `/app/config/config.example.yaml` или резервной копии `/opt/voicebridge/config.example.yaml` (вне `/app`),
+  переменные окружения всё равно имеют приоритет.
 - Модели Piper встроены в образ (`/opt/voicebridge/models`) и скачиваются только при сборке; во время работы
   автозагрузки нет.
 - **Порт не требуется** (`api.enabled: false`); `EXPOSE 8080` — только для опционального HTTP API.
