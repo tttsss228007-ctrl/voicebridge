@@ -104,6 +104,9 @@ def _download_file(
                 f"expected {model_file.sha256}, got {actual_sha}"
             )
         os.replace(temp_path, target)
+        # mkstemp creates 0600 files; voice models must stay readable for
+        # non-root runtime users (containers) and other local accounts.
+        os.chmod(target, 0o644)
     finally:
         if temp_path.exists():
             try:

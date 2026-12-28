@@ -3,12 +3,15 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import stat
 import urllib.error
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+import voicebridge.tts.fetch_model as fetch_model_module
 from voicebridge.tts.catalog import CATALOG, CURATED_VOICES, ModelFile, VoiceInfo
 from voicebridge.tts.fetch_model import FetchError, fetch_voice, main
 from voicebridge.tts.registry import sha256_file
@@ -143,6 +146,32 @@ def test_fetch_downloads_verifies_and_reports_files(tmp_path: Path) -> None:
     assert (out / f"{name}.onnx").read_bytes() == model
     assert (out / f"{name}.onnx.json").read_bytes() == cfg
     assert sha256_file(out / f"{name}.onnx") == catalog[name].files[0].sha256
+
+
+def test_downloaded_voice_files_are_world_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # mkstemp creates 0600 temp files; after os.replace the models must become
+    # 0644 so non-root users (e.g. uid 10001 in Docker/Bothost) can read them.
+    catalog, model, cfg = build_catalog()
+    name = "ru_RU-test-medium"
+    opener = FakeOpener(payload_map(catalog, {f"{name}.onnx": model, f"{name}.onnx.json": cfg}))
+    out = tmp_path / "models"
+    real_chmod = os.chmod
+    calls: list[tuple[str, int]] = []
+
+    def spy(path: Any, mode: int, *args: Any, **kwargs: Any) -> None:
+        calls.append((Path(path).name, mode))
+        real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_model_module.os, "chmod", spy)
+
+    fetch_voice(name, out, opener=opener, catalog=catalog)
+
+    assert calls == [(f"{name}.onnx", 0o644), (f"{name}.onnx.json", 0o644)]
+    if os.name == "posix":
+        for filename in (f"{name}.onnx", f"{name}.onnx.json"):
+            assert stat.S_IMODE((out / filename).stat().st_mode) == 0o644
 
 
 def test_second_fetch_skips_valid_files_without_network(tmp_path: Path) -> None:

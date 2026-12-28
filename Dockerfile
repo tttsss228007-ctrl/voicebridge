@@ -64,6 +64,7 @@ RUN apt-get update \
     && useradd --create-home --home-dir /home/voicebridge --uid 10001 \
         --user-group --shell /usr/sbin/nologin voicebridge \
     && mkdir -p /app/config /app/data/tmp /app/data/models /opt/voicebridge/models /usr/src/app \
+    && chmod 0755 /app /app/config /app/data /app/data/tmp /app/data/models /opt/voicebridge /opt/voicebridge/models \
     && chown -R voicebridge:voicebridge /app /usr/src/app
 
 COPY --from=builder /opt/venv /opt/venv
@@ -74,6 +75,8 @@ COPY config/config.example.yaml /app/config/config.yaml
 COPY config/config.example.yaml /opt/voicebridge/config.example.yaml
 COPY docker-entrypoint.sh /usr/local/bin/voicebridge-entrypoint
 RUN chmod 0755 /usr/local/bin/voicebridge-entrypoint
+RUN chmod 0644 /app/config/config.yaml /opt/voicebridge/config.example.yaml \
+    && chmod -R a+rX /opt/voicebridge/models
 
 WORKDIR /usr/src/app
 EXPOSE 8080

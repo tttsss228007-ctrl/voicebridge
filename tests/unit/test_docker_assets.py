@@ -130,6 +130,10 @@ def test_dockerfile_installs_runtime_dependencies_and_bundles_verified_models() 
         for line in runtime
     )
     assert any(line == "RUN chmod 0755 /usr/local/bin/voicebridge-entrypoint" for line in runtime)
+    # Models are downloaded with mkstemp (0600); the image must relax their
+    # mode so the unprivileged runtime user can read them.
+    assert any("chmod -R a+rX /opt/voicebridge/models" in line for line in runtime)
+    assert any("chmod 0644 /app/config/config.yaml /opt/voicebridge/config.example.yaml" in line for line in runtime)
     assert any(line == "WORKDIR /usr/src/app" for line in runtime)
     assert any(line == "EXPOSE 8080" for line in runtime)
     assert any(
@@ -229,6 +233,9 @@ def test_entrypoint_selects_readable_config_and_drops_privileges_when_possible()
         'chown -R "$RUNTIME_USER:$RUNTIME_USER" "$DATA_DIR"',
         'gosu "$RUNTIME_USER" test -r "$CONFIG_PATH"',
         'gosu "$RUNTIME_USER" test -w "$DATA_DIR/tmp"',
+        'MODELS_DIR="${VOICEBRIDGE_TTS__MODELS_DIR:-/opt/voicebridge/models}"',
+        "models_readable() {",
+        '&& models_readable; then',
         'export VOICEBRIDGE_CONFIG="$CONFIG_PATH"',
         'exec gosu "$RUNTIME_USER" "$@"',
         # Bothost bind mount of /app may be unreadable for uid 10001:

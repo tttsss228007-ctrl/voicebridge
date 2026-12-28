@@ -31,7 +31,20 @@ log_paths() {
     done
 }
 
+models_readable() {
+    [ -d "$MODELS_DIR" ] || return 0
+    gosu "$RUNTIME_USER" sh -c '
+        dir=$1
+        [ -r "$dir" ] && [ -x "$dir" ] || exit 1
+        for f in "$dir"/*; do
+            [ -e "$f" ] || continue
+            [ -r "$f" ] || exit 1
+        done
+    ' sh "$MODELS_DIR"
+}
+
 CONFIG_PATH="${VOICEBRIDGE_CONFIG:-$DEFAULT_CONFIG_PATH}"
+MODELS_DIR="${VOICEBRIDGE_TTS__MODELS_DIR:-/opt/voicebridge/models}"
 
 if [ "$(id -u)" = "0" ]; then
     mkdir -p "$DATA_DIR/tmp" "$DATA_DIR/models"
@@ -54,7 +67,8 @@ if [ "$(id -u)" = "0" ]; then
     if [ -r "$CONFIG_PATH" ] \
         && gosu "$RUNTIME_USER" test -r "$CONFIG_PATH" \
         && gosu "$RUNTIME_USER" test -x "$DATA_DIR" \
-        && gosu "$RUNTIME_USER" test -w "$DATA_DIR/tmp"; then
+        && gosu "$RUNTIME_USER" test -w "$DATA_DIR/tmp" \
+        && models_readable; then
         log "starting as $RUNTIME_USER with config $CONFIG_PATH"
         exec gosu "$RUNTIME_USER" "$@"
     fi
